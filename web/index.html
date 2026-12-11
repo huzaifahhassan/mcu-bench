@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCU Bench: can this chip run your neural network?</title>
+<style>
+  :root {
+    --page: #f6f7f9; --surface: #ffffff; --ink: #1b1f24; --ink2: #5b636e; --ink3: #8a929c; --line: #e2e5ea;
+    --accent: #2563eb; --accent-soft: #eaf1fe;
+    --good: #15803d; --good-soft: #e7f6ec;
+    --warn: #b45309; --warn-soft: #fff4e2;
+    --bad: #c62828;  --bad-soft: #fdecec;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--page); color: var(--ink); }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+  code { font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; background: #eef0f3; padding: 1px 5px; border-radius: 4px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 18px; margin: 0; }
+  .lead { color: var(--ink2); font-size: 16px; margin: 0 0 24px; max-width: 760px; }
+  section.block { margin-top: 32px; }
+  .block-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .block-head p { margin: 2px 0 0; color: var(--ink2); font-size: 14px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+
+  /* how it works */
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .step { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; gap: 12px; }
+  .step .n { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+             font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+  .step > div > b { display: block; margin-bottom: 2px; }
+  .step span { color: var(--ink2); font-size: 13.5px; }
+
+  /* banner */
+  .banner { display: flex; gap: 10px; align-items: flex-start; border-radius: 10px; padding: 12px 14px; margin-bottom: 20px;
+            background: var(--warn-soft); border: 1px solid #f5d9a8; color: #6b3a06; }
+  .banner[hidden] { display: none; }
+  .banner.info { background: var(--accent-soft); border-color: #c9d9fb; color: #1e3a8a; }
+  button[hidden] { display: none; }
+
+  /* policy facts */
+  .facts { display: flex; flex-wrap: wrap; gap: 14px 36px; }
+  .fact .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .fact .k { color: var(--ink2); font-size: 13px; }
+  .fine { color: var(--ink3); font-size: 12.5px; margin-top: 12px; }
+
+  /* network diagram */
+  .net { width: 100%; height: auto; display: block; margin: 4px 0 14px; }
+  .net text { font-size: 12.5px; fill: var(--ink2); }
+  .net .head { font-size: 13px; font-weight: 650; fill: var(--ink); }
+  .net .sub { font-size: 12px; fill: var(--ink3); }
+  .net .dots { font-size: 22px; fill: var(--ink3); font-weight: 700; }
+  .net-caption { color: var(--ink2); font-size: 13.5px; margin: 0 0 14px; }
+
+  /* buttons */
+  button { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+           border-radius: 8px; padding: 7px 14px; cursor: pointer; font-weight: 550; }
+  button:hover:not(:disabled) { border-color: #c5cbd3; background: #fafbfc; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover:not(:disabled) { background: #1d4ed8; border-color: #1d4ed8; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* chart */
+  #chart-wrap { position: relative; }
+  svg text { fill: var(--ink2); font-size: 12.5px; }
+  svg .label { fill: var(--ink); font-weight: 500; }
+  svg .bar-hit { fill: transparent; cursor: default; }
+  .tip { position: absolute; pointer-events: none; background: var(--ink); color: #fff; font-size: 12.5px; padding: 6px 9px;
+         border-radius: 6px; white-space: nowrap; transform: translate(-50%, -110%); opacity: 0; transition: opacity .1s; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--ink2); font-size: 13px; margin-top: 8px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+
+  /* cards */
+  .group-title { font-size: 13px; font-weight: 650; color: var(--ink2); text-transform: uppercase; letter-spacing: .05em; margin: 22px 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0 18px 16px;
+          display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+  .hero { margin: 0 -18px; height: 150px; background: linear-gradient(180deg, #f1f4f8, #e8edf3); border-bottom: 1px solid var(--line);
+          display: grid; place-items: center; padding: 10px 18px; }
+  .hero svg { width: 100%; height: 100%; }
+  .chipname { color: var(--ink2); font-size: 13px; margin-top: 1px; }
+  .spec { display: grid; grid-template-columns: 74px 1fr; gap: 3px 10px; font-size: 13px; margin: 0; }
+  .spec dt { color: var(--ink3); }
+  .spec dd { margin: 0; color: var(--ink); }
+  .spec dd small { color: var(--ink3); }
+  .src { font-size: 12px; color: var(--ink3); }
+  .src a { color: var(--ink2); }
+  .group-sub { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .card header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-top: 4px; }
+  .card h3 { margin: 0; font-size: 16px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; font-size: 13.5px; padding: 4px 10px;
+          border-radius: 99px; white-space: nowrap; }
+  .pill.good { color: var(--good); background: var(--good-soft); }
+  .pill.warn { color: var(--warn); background: var(--warn-soft); }
+  .pill.bad  { color: var(--bad);  background: var(--bad-soft); }
+  .pill.idle { color: var(--ink2); background: #eef0f3; }
+  .pill.run  { color: var(--accent); background: var(--accent-soft); }
+  .big { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .big small { font-size: 14px; font-weight: 500; color: var(--ink2); }
+  .meter { height: 10px; background: #edf0f3; border-radius: 5px; position: relative; overflow: hidden; }
+  .meter > span { position: absolute; inset: 0 auto 0 0; border-radius: 5px; }
+  .meter-cap { display: flex; justify-content: space-between; color: var(--ink2); font-size: 12.5px; margin-top: 4px; }
+  .plain { font-size: 14px; color: var(--ink); margin: 0; }
+  .check { font-size: 13.5px; color: var(--ink2); }
+  details.more summary { cursor: pointer; color: var(--accent); font-size: 13.5px; font-weight: 550; list-style: none; }
+  details.more summary::-webkit-details-marker { display: none; }
+  details.more summary::before { content: "▸ "; }
+  details.more[open] summary::before { content: "▾ "; }
+  .rows { display: grid; grid-template-columns: 130px 1fr; gap: 5px 12px; font-size: 13px; margin-top: 8px; }
+  .rows .k { color: var(--ink2); }
+  .num { font-variant-numeric: tabular-nums; }
+  pre.log { margin: 0; max-height: 140px; overflow: auto; font: 11.5px/1.4 ui-monospace, Consolas, monospace; color: #39414b;
+            background: #f3f5f7; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; }
+  .card footer { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .when { color: var(--ink3); font-size: 12px; }
+  .spinner { width: 12px; height: 12px; border: 2px solid #c9d7f6; border-top-color: var(--accent);
+             border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* table + faq */
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--ink2); font-weight: 550; }
+  td.num, th.num { text-align: right; }
+  .faq details { border-bottom: 1px solid var(--line); padding: 12px 0; }
+  .faq details:last-child { border-bottom: 0; }
+  .faq summary { cursor: pointer; font-weight: 600; }
+  .faq p { color: var(--ink2); margin: 8px 0 0; }
+  .toggle { margin-top: 12px; }
+  .toggle summary { cursor: pointer; color: var(--accent); font-size: 13.5px; font-weight: 550; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Can this chip run your neural network?</h1>
+  <p class="lead">A controller such as a robot's walking policy has to run its neural network <b id="lead-rate">125 times a second</b>.
+    This tool runs the exact same network on emulated Arduinos, ESP32s, the Raspberry Pi Pico and Raspberry Pis, so you can
+    see which ones keep up before you buy any hardware.</p>
+
+  <div class="banner info" id="view-only" hidden>
+    <span aria-hidden="true">ℹ</span>
+    <div><b>You're viewing a shared page.</b> The benchmarks run on the owner's computer, so the Run buttons are only
+      available there. Results update here live.</div>
+  </div>
+
+  <div class="banner" id="docker-banner" hidden>
+    <span aria-hidden="true">⚠</span>
+    <div><b>Docker isn't running.</b> Each chip's emulator lives in a Docker container, so start Docker Desktop to run
+      benchmarks. Saved results below still show.</div>
+  </div>
+
+  <div class="steps">
+    <div class="step"><div class="n">1</div><div><b>Same network everywhere</b><span>The trained PyTorch network is exported to plain C and compiled for each chip.</span></div></div>
+    <div class="step"><div class="n">2</div><div><b>Checked against PyTorch</b><span>Each chip runs the same test inputs and must give the same outputs as PyTorch.</span></div></div>
+    <div class="step"><div class="n">3</div><div><b>Timed against the budget</b><span>One step must finish in <b id="step-budget">8 ms</b>, or the control loop falls behind.</span></div></div>
+  </div>
+
+  <section class="block">
+    <div class="block-head"><div><h2>The network being tested</h2></div></div>
+    <div class="panel" id="policy">Loading…</div>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <div><h2 id="chart-title">How long one step takes</h2>
+        <p>Shorter is better. Anything left of the dashed line is fast enough.</p></div>
+    </div>
+    <div class="panel">
+      <div id="chart-wrap"><svg id="chart" width="100%" height="10" role="img" aria-labelledby="chart-title"></svg><div class="tip" id="tip"></div></div>
+      <div class="legend" id="legend"></div>
+      <details class="toggle"><summary>Show as a table</summary><div id="table" style="margin-top:8px"></div></details>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <div><h2>Chips</h2><p id="chips-hint">Click <b>Run</b> on a chip to benchmark it. The first run of each chip builds its emulator, which can take several minutes.</p></div>
+      <button class="primary" id="run-all">Run all chips</button>
+    </div>
+    <div id="cards"></div>
+  </section>
+
+  <section class="block faq">
+    <div class="block-head"><h2>Questions</h2></div>
+    <div class="panel">
+      <details><summary>What does "fast enough" mean?</summary>
+        <p>The controller reads its inputs and sends new outputs <span class="rate">125</span> times a second, so each network step has
+          <span class="budget">8 ms</span>. A chip is fast enough if one step fits in that time. Under half the budget leaves room for
+          sensor reading, communication and anything else the chip has to do; above half is marked <i>tight</i>.</p></details>
+      <details><summary>How accurate are these times?</summary>
+        <p>They are estimates. The Arduino emulator (simavr) and the Pico emulator (rp2040js) count CPU cycles, so those are close.
+          The ESP32 and Raspberry Pi emulators count instructions, and the tool multiplies by a typical cycles-per-instruction
+          figure for each CPU, so expect real hardware within roughly 2× of these numbers. A real board is the final word.</p></details>
+      <details><summary>What does "matches PyTorch" mean?</summary>
+        <p>The C version of the network on each chip is fed the same test inputs as PyTorch (<span class="test-inputs">recorded inputs</span>),
+          and its outputs are compared with the ones the original PyTorch network produced. A largest difference below 0.001 counts as a match;
+          float rounding alone gives about 0.000001.</p></details>
+      <details><summary>What does "doesn't fit" mean?</summary>
+        <p>The network's weights take <span class="wkb">about 25 KB</span>. On an Arduino the tool also builds the smallest firmware that could
+          use it (the network plus a control loop) and checks it against the flash and RAM left after the bootloader. Real
+          firmware adds sensor and servo code on top, so a board that only just fits may still run out of room.</p></details>
+      <details><summary>Where do the specs come from?</summary>
+        <p>Each card links the maker's own datasheet or product brief that its specs were checked against. The pictures are
+          simple drawings, not photos, so they show the layout of each board rather than every part.</p></details>
+      <details><summary>Do I need any hardware?</summary>
+        <p>No. Everything runs on your computer inside Docker. You only need Docker Desktop and Python 3.</p></details>
+      <details><summary>How do I test my own network or add a chip?</summary>
+        <p>Save your network with <code>torch.save(model.state_dict(), "model.pt")</code>, run
+          <code>python export_policy.py model.pt --rate-hz 100</code>, then reload this page and run the chips again. Any stack of
+          <code>Linear</code> layers with tanh or ReLU between them works; see the README for normalisers, output limits and labels.
+          To add a chip, add an entry to <code>TARGETS</code> in <code>server.py</code> and a folder under <code>targets/</code> with a
+          Dockerfile and a <code>run.sh</code> that prints a <code>BENCH_RESULT</code> line.</p></details>
+    </div>
+  </section>
+</main>
+
+<script src="boards.js"></script>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtMs = ms => ms >= 1 ? ms.toFixed(2) + " ms" : ms >= 0.01 ? (ms * 1000).toFixed(0) + " µs" : (ms * 1000).toFixed(1) + " µs";
+const fmtBytes = b => b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : b >= 1024 ? (b / 1024).toFixed(1) + " KB" : b + " B";
+const fmtKb = kb => kb >= 1048576 ? kb / 1048576 + " GB" : kb >= 1024 ? kb / 1024 + " MB" : kb + " KB";
+const fmtPct = f => { const p = f * 100; return (p >= 10 ? p.toFixed(0) : p >= 1 ? p.toFixed(1) : p.toFixed(2)) + "%"; };
+const fmtClock = mhz => mhz >= 1000 ? mhz / 1000 + " GHz" : mhz + " MHz";
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+let state = null;
+
+function verdict(r) {
+  if (!r) return null;
+  if (!r.matches_pytorch) return { cls: "bad", color: "--bad", icon: "✕", text: "Wrong outputs",
+    plain: "Its outputs don't match PyTorch's, so the C build is broken on this chip." };
+  if (r.fits_memory === false) return { cls: "bad", color: "--bad", icon: "✕", text: "Doesn't fit",
+    plain: "The network doesn't fit in this board's memory, however fast it runs." };
+  if (!r.fast_enough) return { cls: "bad", color: "--bad", icon: "✕", text: "Too slow",
+    plain: `One step takes longer than the ${r.budget_ms} ms budget, so the control loop would fall behind.` };
+  const x = 1 / r.budget_used, times = x >= 10 ? Math.round(x).toLocaleString() : x.toFixed(1);
+  if (r.budget_used > 0.5) return { cls: "warn", color: "--warn", icon: "!", text: "Fits, but tight",
+    plain: `Fast enough, but it uses over half the budget, leaving little time for anything else.` };
+  return { cls: "good", color: "--good", icon: "✓", text: "Fast enough",
+    plain: `About ${times}× faster than needed.` };
+}
+
+function renderPolicy(p) {
+  const el = document.getElementById("policy");
+  if (!p) { el.innerHTML = `No network exported yet. Run <code>python export_policy.py</code>, then reload this page.`; return; }
+  document.getElementById("lead-rate").textContent = `${p.control_rate_hz} times a second`;
+  document.getElementById("step-budget").textContent = `${p.budget_ms} ms`;
+  document.querySelectorAll(".rate").forEach(e => e.textContent = p.control_rate_hz);
+  document.querySelectorAll(".budget").forEach(e => e.textContent = `${p.budget_ms} ms`);
+  document.querySelectorAll(".wkb").forEach(e => e.textContent = `${p.weights_kb_float32} KB`);
+  document.querySelectorAll(".test-inputs").forEach(e => e.textContent = p.test_inputs);
+  const hidden = p.layers.length - 2;
+  const facts = [
+    [p.layers.join(" → "), `inputs → ${hidden} hidden layer${hidden === 1 ? "" : "s"} → outputs`],
+    [p.parameters.toLocaleString(), "weights"],
+    [p.weights_kb_float32 + " KB", "memory for weights"],
+    [p.macs_per_step.toLocaleString(), "multiply-adds per step"],
+    [`${p.budget_ms} ms`, `time allowed per step (${p.control_rate_hz} Hz)`],
+  ];
+  el.innerHTML = networkSVG(p) + `<div class="facts">` + facts.map(([v, k]) => `<div class="fact"><div class="v">${esc(v)}</div><div class="k">${esc(k)}</div></div>`).join("")
+    + `</div><div class="fine">${esc(p.name)} · from <code>${esc(p.source)}</code> · checked on ${esc(p.test_inputs)}</div>`;
+}
+
+// The network as a layer diagram: a few neurons per layer with dots for the rest.
+// With labels, inputs are drawn one circle per input group (with its count) and outputs one per output.
+function networkSVG(p) {
+  const W = 980, H = 330, top = 56, bottom = H - 26;
+  const layers = p.layers, n = layers.length;
+  const xs = layers.map((_, i) => 230 + i * (W - 230 - 200) / (n - 1));
+  const colors = ["#2563eb", "#14b8a6", "#14b8a6", "#6d8ff0"];
+  const color = i => i === 0 ? colors[0] : i === n - 1 ? colors[3] : colors[1];
+  // which nodes to draw in each column: {y, label?} plus where the dots go
+  const spread = (k, gap) => Array.from({ length: k }, (_, j) => top + 12 + (j + 0.5) * (bottom - top - 12) / k);
+  const cols = layers.map((size, i) => {
+    if (i === 0 && p.input_groups) return { nodes: spread(p.input_groups.length).map((y, j) => ({ y, label: `${p.input_groups[j][0]} ×${p.input_groups[j][1]}`.replace(" ×1", "") })) };
+    if (i === n - 1 && p.outputs && size <= 10) return { nodes: spread(size).map((y, j) => ({ y, label: p.outputs[j].replace("_", " ") })) };
+    if (size <= 8) return { nodes: spread(size).map(y => ({ y })) };
+    const ys = spread(7);  // 4 neurons, a gap with dots, 2 neurons
+    return { nodes: [0, 1, 2, 3, 5, 6].map(j => ({ y: ys[j] })), dots: ys[4] };
+  });
+  let s = "";
+  for (let i = 0; i < n - 1; i++)   // connections between neighbouring layers
+    for (const a of cols[i].nodes) for (const b of cols[i + 1].nodes)
+      s += `<line x1="${xs[i]}" y1="${a.y}" x2="${xs[i + 1]}" y2="${b.y}" stroke="${color(i + 1)}" stroke-opacity=".22" stroke-width="1"/>`;
+  cols.forEach((c, i) => {
+    const rad = i === 0 || i === n - 1 ? 9 : 11;
+    for (const node of c.nodes) {
+      s += `<circle cx="${xs[i]}" cy="${node.y}" r="${rad}" fill="${color(i)}" stroke="#fff" stroke-width="2"/>`;
+      if (node.label && i === 0) s += `<text x="${xs[i] - 18}" y="${node.y + 4}" text-anchor="end">${esc(node.label)}</text>`;
+      if (node.label && i === n - 1) s += `<text x="${xs[i] + 18}" y="${node.y + 4}">${esc(node.label)}</text>`;
+    }
+    if (c.dots) s += `<text class="dots" x="${xs[i]}" y="${c.dots + 8}" text-anchor="middle">⋮</text>`;
+    const name = i === 0 ? "Inputs" : i === n - 1 ? "Outputs" : `Hidden layer ${i}`;
+    const sub = i === 0 ? `${layers[i]} values` : i === n - 1 ? `${layers[i]} values` + (p.output_activation && p.output_activation !== "none" ? ` · ${p.output_activation}` : "")
+      : `${layers[i]} neurons · ${p.activation || "tanh"}`;
+    s += `<text class="head" x="${xs[i]}" y="18" text-anchor="middle">${name}</text>`;
+    s += `<text class="sub" x="${xs[i]}" y="35" text-anchor="middle">${sub}</text>`;
+  });
+  return `<svg class="net" viewBox="0 0 ${W} ${H}" role="img" aria-label="Diagram of the network: ${layers.join(", ")} neurons per layer">${s}</svg>`
+    + `<p class="net-caption">Every control step, ${layers[0]} input values flow left to right through the network and come out as `
+    + `${layers[n - 1]} outputs. Each line is a weight; dots stand for neurons not drawn.</p>`;
+}
+
+function renderChart() {
+  const svg = document.getElementById("chart"), tip = document.getElementById("tip");
+  const done = state.targets.filter(t => t.result);
+  const legend = document.getElementById("legend");
+  if (!done.length) {
+    svg.setAttribute("height", 0); legend.textContent = "No results yet. Run a chip below and it will appear here.";
+    document.getElementById("table").innerHTML = ""; return;
+  }
+  const budget = state.policy ? state.policy.budget_ms : 8;
+  const values = done.map(t => t.result.time_ms);
+  // log scale: times run from microseconds (Pi 5) to milliseconds (microcontrollers)
+  const lo = Math.pow(10, Math.floor(Math.log10(Math.min(...values, budget) / 1.5)));
+  const hi = Math.pow(10, Math.ceil(Math.log10(Math.max(...values, budget) * 1.5)));
+  const W = svg.clientWidth || 900, left = 180, right = 80, rowH = 34, top = 28;
+  const H = top + done.length * rowH + 26;
+  svg.setAttribute("height", H);
+  const x = v => left + (Math.log10(v) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo)) * (W - left - right);
+  let s = `<rect x="${x(budget)}" y="${top - 8}" width="${x(hi) - x(budget)}" height="${H - top - 18}" fill="${css("--bad-soft")}" opacity=".6"/>`;
+  s += `<text x="${(x(budget) + x(hi)) / 2}" y="${top - 12}" text-anchor="middle" style="fill:${css("--bad")}">too slow</text>`;
+  for (let d = lo; d <= hi * 1.0001; d *= 10) {
+    s += `<line x1="${x(d)}" x2="${x(d)}" y1="${top - 8}" y2="${H - 22}" stroke="${css("--line")}"/>`;
+    s += `<text x="${x(d)}" y="${H - 6}" text-anchor="middle">${d >= 1 ? d + " ms" : +(d * 1000).toPrecision(3) + " µs"}</text>`;
+  }
+  done.forEach((t, i) => {
+    const y = top + i * rowH, r = t.result, v = verdict(r);
+    const w = Math.max(3, x(r.time_ms) - x(lo));
+    s += `<text class="label" x="${left - 12}" y="${y + 18}" text-anchor="end">${esc(t.name)}</text>`;
+    s += `<rect x="${x(lo)}" y="${y + 6}" width="${w}" height="16" rx="4" fill="${css(v.color)}"/>`;
+    s += `<text x="${x(lo) + w + 8}" y="${y + 19}" style="fill:${css("--ink")}">${fmtMs(r.time_ms)}</text>`;
+    s += `<rect class="bar-hit" data-i="${i}" x="0" y="${y}" width="${W}" height="${rowH}"/>`;
+  });
+  s += `<line x1="${x(budget)}" x2="${x(budget)}" y1="${top - 8}" y2="${H - 22}" stroke="${css("--ink")}" stroke-width="2" stroke-dasharray="5 4"/>`;
+  s += `<text class="label" x="${x(budget) - 6}" y="${top - 12}" text-anchor="end">budget ${budget} ms</text>`;
+  svg.innerHTML = s;
+  svg.querySelectorAll(".bar-hit").forEach(hit => {
+    const t = done[+hit.dataset.i], r = t.result;
+    hit.onmousemove = e => {
+      const box = svg.getBoundingClientRect();
+      tip.innerHTML = `<b>${esc(t.name)}</b>: ${fmtMs(r.time_ms)} per step · ${fmtPct(r.budget_used)} of the budget`;
+      tip.style.left = (e.clientX - box.left) + "px"; tip.style.top = (e.clientY - box.top) + "px"; tip.style.opacity = 1;
+    };
+    hit.onmouseleave = () => tip.style.opacity = 0;
+  });
+  legend.innerHTML = `<span><i style="background:${css("--good")}"></i>Fast enough</span>`
+    + `<span><i style="background:${css("--warn")}"></i>Fits, but tight</span>`
+    + `<span><i style="background:${css("--bad")}"></i>Too slow, doesn't fit, or wrong</span>`
+    + `<span>Log scale: each gridline is 10× the last.</span>`;
+  document.getElementById("table").innerHTML = `<table><tr><th>Chip</th><th>Verdict</th><th class="num">Time per step</th><th class="num">Budget used</th><th class="num">Largest error</th><th>How it was timed</th></tr>`
+    + done.map(t => `<tr><td>${esc(t.name)}</td><td>${verdict(t.result).icon} ${verdict(t.result).text}</td><td class="num">${fmtMs(t.result.time_ms)}</td><td class="num">${fmtPct(t.result.budget_used)}</td>`
+      + `<td class="num">${t.result.max_abs_err.toExponential(1)}</td><td>${esc(t.result.timing_note)}</td></tr>`).join("") + `</table>`;
+}
+
+function specList(t) {
+  const clock = fmtClock(t.clock_mhz) + (t.clock_note ? ` <small>(${esc(t.clock_note)})</small>` : "");
+  const rows = [["CPU", esc(t.cpu)], ["Clock", clock], ["RAM", esc(t.ram)], ["Storage", esc(t.flash)], ["Floats", esc(t.fpu)]];
+  return `<dl class="spec">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`
+    + `<div class="src">Specs: ${t.sources.map(([label, url]) => `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`).join(" · ")}</div>`;
+}
+
+function card(t) {
+  const job = t.job, r = t.result, v = verdict(r);
+  const running = job && job.state === "running", failed = job && job.state === "failed";
+  let pill, body = "";
+  if (running) {
+    pill = `<span class="pill run"><span class="spinner"></span>Running…</span>`;
+    const lines = job.log.slice(-10).join("\n");
+    body = `<p class="plain">Building and running in the emulator. This page updates by itself.</p>`
+      + (lines ? `<pre class="log">${esc(lines)}</pre>` : "");
+  } else if (failed) {
+    pill = `<span class="pill bad">✕ Run failed</span>`;
+    body = `<p class="plain">${esc(job.error)}</p>`
+      + (job.log.length ? `<details class="more"><summary>Show output</summary><pre class="log" style="margin-top:8px">${esc(job.log.slice(-30).join("\n"))}</pre></details>` : "");
+  } else if (r) {
+    pill = `<span class="pill ${v.cls}">${v.icon} ${v.text}</span>`;
+  } else {
+    pill = `<span class="pill idle">Not run yet</span>`;
+    body = `<p class="plain" style="color:var(--ink2)">Click <b>Run</b> to find out. The first run builds this chip's emulator and can take a few minutes.</p>`;
+  }
+  if (r && !running) {
+    const used = Math.min(1, r.budget_used);
+    const memory = r.usable_flash_bytes
+      ? `<div class="check">${r.fits_memory ? "✓" : "✕"} Fits in memory: ${fmtBytes(r.deploy_flash_bytes)} of ${fmtBytes(r.usable_flash_bytes)} flash, `
+        + `${fmtBytes(r.deploy_ram_bytes)} of ${fmtBytes(r.usable_ram_bytes)} RAM</div>` : "";
+    const alt = r.alt_clock_mhz
+      ? `<div class="check">At ${fmtClock(r.alt_clock_mhz)}: ${fmtMs(r.alt_time_ms)} per step (${fmtPct(r.alt_time_ms / r.budget_ms)} of the budget)</div>` : "";
+    body = `<div><div class="big">${fmtMs(r.time_ms)} <small>per step</small></div></div>
+      <div><div class="meter" title="${fmtPct(r.budget_used)} of the budget"><span style="width:${Math.max(0.6, used * 100)}%;background:${css(v.color)}"></span></div>
+        <div class="meter-cap"><span>uses ${fmtPct(r.budget_used)} of the budget</span><span>${r.budget_ms} ms</span></div></div>
+      <p class="plain">${v.plain}</p>
+      <div class="check">${r.matches_pytorch ? "✓ Same outputs as PyTorch" : "✕ Outputs differ from PyTorch"}</div>
+      ${memory}${alt}
+      <details class="more"><summary>Details</summary><div class="rows">
+        <span class="k">Largest error</span><span class="num">${r.max_abs_err.toExponential(1)} (vs PyTorch)</span>
+        <span class="k">Cycles per step</span><span class="num">${Math.round(r.cycles_per_step).toLocaleString()}</span>
+        <span class="k">Network data</span><span class="num">${fmtBytes(r.flash_bytes)} weights · ${fmtBytes(r.ram_bytes)} working RAM</span>
+        <span class="k">Timed by</span><span>${esc(r.timing_note)}</span>
+        <span class="k">Emulator</span><span>${esc(t.emulator)}</span>
+      </div></details>` + (failed ? body : "");
+  }
+  const blocked = running || state.docker_ok === false;
+  const runButton = state.can_run === false ? "" :
+    `<button data-run="${esc(t.id)}" ${blocked ? "disabled" : ""} ${state.docker_ok === false ? 'title="Start Docker Desktop first"' : ""}>${r ? "Run again" : "Run"}</button>`;
+  return `<article class="card">
+    <div class="hero">${boardSVG(t.art, t.name)}</div>
+    <header><div><h3>${esc(t.name)}</h3><div class="chipname">${esc(t.chip)}</div></div>${pill}</header>
+    ${specList(t)}
+    ${body}
+    <footer><span class="when">${r && !running ? "Last run " + esc(r.finished) : esc(t.emulator)}</span>
+      ${runButton}</footer>
+  </article>`;
+}
+
+function renderCards() {
+  const groups = [["Arduino", "Arduino", "8-bit microcontrollers, no operating system"],
+                  ["ESP32", "ESP32", "Espressif's Wi-Fi microcontrollers"],
+                  ["Raspberry Pi Pico", "Raspberry Pi Pico", "Raspberry Pi's microcontroller board"],
+                  ["Raspberry Pi", "Raspberry Pi", "Single-board computers running Linux"]];
+  document.getElementById("cards").innerHTML = groups.map(([family, title, sub]) => {
+    const ts = state.targets.filter(t => t.family === family);
+    return ts.length ? `<div class="group-title">${title} <span class="group-sub">· ${sub}</span></div>`
+      + `<div class="grid">${ts.map(card).join("")}</div>` : "";
+  }).join("");
+  document.querySelectorAll("button[data-run]").forEach(b => b.onclick = () => run(b.dataset.run));
+}
+
+let timer = null;
+async function refresh() {
+  clearTimeout(timer);
+  let anyRunning = false;
+  try {
+    state = await (await fetch("/api/state")).json();
+    document.getElementById("docker-banner").hidden = state.docker_ok !== false || state.can_run === false;
+    document.getElementById("view-only").hidden = state.can_run !== false;
+    document.getElementById("run-all").hidden = state.can_run === false;
+    if (state.can_run === false) document.getElementById("chips-hint").textContent = "Each card shows a chip's verified specs and its latest benchmark result.";
+    renderPolicy(state.policy);
+    renderChart();
+    renderCards();
+    anyRunning = state.targets.some(t => t.job && t.job.state === "running");
+    document.getElementById("run-all").disabled = anyRunning || state.docker_ok === false;
+  } catch (e) { /* server restarting: try again shortly */ }
+  timer = setTimeout(refresh, anyRunning ? 1000 : 4000);
+}
+async function run(id) { await fetch(`/api/run/${id}`, { method: "POST" }); refresh(); }
+document.getElementById("run-all").onclick = async () => { await fetch("/api/run-all", { method: "POST" }); refresh(); };
+window.addEventListener("resize", () => state && renderChart());
+refresh();
+</script>
+</body>
+</html>

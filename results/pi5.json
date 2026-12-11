@@ -1,0 +1,27 @@
+{
+  "target": "pi5",
+  "time_ms": 0.009927916666666666,
+  "budget_ms": 8.0,
+  "budget_used": 0.0012409895833333333,
+  "fast_enough": true,
+  "cycles_per_step": 23827.0,
+  "instructions_per_step": 47654,
+  "timing_note": "exact instruction count from QEMU x 0.5 cycles per instruction (assumed)",
+  "max_abs_err": 8.94e-07,
+  "matches_pytorch": true,
+  "ram_bytes": 620,
+  "flash_bytes": 26168,
+  "fits_memory": true,
+  "network": "8-DOF biped walking policy (PPO, MuJoCo)",
+  "finished": "2026-12-11 23:47:31",
+  "raw": {
+    "instructions_per_step": 47654,
+    "binary_bytes": 705520,
+    "check": {
+      "max_abs_err": 8.94e-07,
+      "ram_bytes": 620,
+      "flash_bytes": 26168,
+      "checksum": 0
+    }
+  }
+}

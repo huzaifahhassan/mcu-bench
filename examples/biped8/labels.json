@@ -1,0 +1,36 @@
+{
+  "name": "8-DOF biped walking policy (PPO, MuJoCo)",
+  "test_inputs": "64 steps recorded from the robot walking in MuJoCo",
+  "input_groups": [
+    [
+      "body height",
+      1
+    ],
+    [
+      "body orientation",
+      4
+    ],
+    [
+      "joint angles",
+      8
+    ],
+    [
+      "body velocity",
+      6
+    ],
+    [
+      "joint velocities",
+      8
+    ]
+  ],
+  "outputs": [
+    "left_roll",
+    "left_upper",
+    "left_lower",
+    "left_foot",
+    "right_roll",
+    "right_upper",
+    "right_lower",
+    "right_foot"
+  ]
+}

@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.venv/
+# your own exported networks and run logs, if you keep them here
+*.log

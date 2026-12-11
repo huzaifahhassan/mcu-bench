@@ -1,0 +1,29 @@
+{
+  "target": "esp32",
+  "time_ms": 0.3774625,
+  "budget_ms": 8.0,
+  "budget_used": 0.0471828125,
+  "fast_enough": true,
+  "cycles_per_step": 90591.0,
+  "instructions_per_step": 60394,
+  "timing_note": "instructions counted in QEMU (calibrated) x 1.5 cycles per instruction (assumed)",
+  "max_abs_err": 9.54e-07,
+  "matches_pytorch": true,
+  "ram_bytes": 620,
+  "flash_bytes": 26168,
+  "fits_memory": true,
+  "network": "8-DOF biped walking policy (PPO, MuJoCo)",
+  "finished": "2026-12-11 23:45:55",
+  "raw": {
+    "ccount_per_step": 59808,
+    "calib_ccount_per_insn": 0.9903,
+    "us_per_step": 249.203,
+    "calib_us_per_insn": 0.004125,
+    "max_abs_err": 9.54e-07,
+    "ram_bytes": 620,
+    "flash_bytes": 26168,
+    "free_heap": 305280,
+    "checksum": -2.61813,
+    "instructions_per_step": 60394
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "target": "mega",
+  "time_ms": 146.34236249999998,
+  "budget_ms": 8.0,
+  "budget_used": 18.292795312499997,
+  "fast_enough": false,
+  "cycles_per_step": 2341477.8,
+  "instructions_per_step": null,
+  "timing_note": "cycles counted by simavr",
+  "max_abs_err": 1.07e-06,
+  "matches_pytorch": true,
+  "ram_bytes": 620,
+  "flash_bytes": 26168,
+  "fits_memory": true,
+  "network": "8-DOF biped walking policy (PPO, MuJoCo)",
+  "finished": "2026-12-11 23:46:09",
+  "raw": {
+    "cycles_per_step": 2341477.8,
+    "steps": 8,
+    "deploy_flash_bytes": 28946,
+    "deploy_ram_bytes": 760,
+    "check": {
+      "max_abs_err": 1.07e-06,
+      "ram_bytes": 620,
+      "flash_bytes": 26168,
+      "checksum": -1.93108
+    }
+  },
+  "deploy_flash_bytes": 28946,
+  "deploy_ram_bytes": 760,
+  "usable_flash_bytes": 253952,
+  "usable_ram_bytes": 8192
+}
